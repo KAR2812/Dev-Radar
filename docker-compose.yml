@@ -1,0 +1,225 @@
+version: '3.8'
+
+services:
+  # ==========================================
+  # DATABASES & INFRASTRUCTURE
+  # ==========================================
+  
+  postgres:
+    image: postgres:15-alpine
+    container_name: devradar-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-devradar}
+      POSTGRES_USER: ${POSTGRES_USER:-devradar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devradar}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - devradar-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devradar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: devradar-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - devradar-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==========================================
+  # EVENT SERVICE (Node.js)
+  # ==========================================
+  
+  event-service:
+    build:
+      context: ./services/event-service
+      dockerfile: Dockerfile
+    container_name: devradar-event-service
+    environment:
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+      - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET}
+      - GITLAB_WEBHOOK_SECRET=${GITLAB_WEBHOOK_SECRET}
+      - DJANGO_API_URL=http://audit-service:8000
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - NODE_ENV=${NODE_ENV:-development}
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:3002}
+    ports:
+      - "3000:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/event-service:/app
+      - /app/node_modules
+    networks:
+      - devradar-network
+    restart: unless-stopped
+
+  # ==========================================
+  # AUDIT SERVICE (Django)
+  # ==========================================
+  
+  audit-service:
+    build:
+      context: ./services/audit-service
+      dockerfile: Dockerfile
+    container_name: devradar-audit-service
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-your_secret_key_change_me}
+      - DEBUG=${DEBUG:-True}
+      - DATABASE_URL=postgresql://devradar:devradar@postgres:5432/devradar
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - ALLOWED_HOSTS=localhost,127.0.0.1,audit-service
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/audit-service:/app
+    networks:
+      - devradar-network
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+    restart: unless-stopped
+
+  # ==========================================
+  # CELERY WORKER
+  # ==========================================
+  
+  celery-worker:
+    build:
+      context: ./services/audit-service
+      dockerfile: Dockerfile
+    container_name: devradar-celery-worker
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-your_secret_key_change_me}
+      - DEBUG=${DEBUG:-True}
+      - DATABASE_URL=postgresql://devradar:devradar@postgres:5432/devradar
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/audit-service:/app
+    networks:
+      - devradar-network
+    command: celery -A audit_service worker -l info
+    restart: unless-stopped
+
+  # ==========================================
+  # CELERY BEAT (Scheduler)
+  # ==========================================
+  
+  celery-beat:
+    build:
+      context: ./services/audit-service
+      dockerfile: Dockerfile
+    container_name: devradar-celery-beat
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-your_secret_key_change_me}
+      - DEBUG=${DEBUG:-True}
+      - DATABASE_URL=postgresql://devradar:devradar@postgres:5432/devradar
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/audit-service:/app
+    networks:
+      - devradar-network
+    command: celery -A audit_service beat -l info
+    restart: unless-stopped
+
+  # ==========================================
+  # DASHBOARD (React)
+  # ==========================================
+  
+  dashboard:
+    build:
+      context: ./services/dashboard
+      dockerfile: Dockerfile
+    container_name: devradar-dashboard
+    environment:
+      - VITE_API_URL=http://localhost:8000
+      - VITE_WS_URL=http://localhost:3000
+      - VITE_APP_NAME=DevRadar
+    ports:
+      - "3002:3002"
+    depends_on:
+      - event-service
+      - audit-service
+    volumes:
+      - ./services/dashboard:/app
+      - /app/node_modules
+    networks:
+      - devradar-network
+    restart: unless-stopped
+
+  # ==========================================
+  # DOCUMENTATION (Next.js)
+  # ==========================================
+  
+  docs:
+    build:
+      context: ./services/docs
+      dockerfile: Dockerfile
+    container_name: devradar-docs
+    environment:
+      - NEXT_PUBLIC_APP_NAME=DevRadar
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_DASHBOARD_URL=http://localhost:3002
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./services/docs:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - devradar-network
+    restart: unless-stopped
+
+# ==========================================
+# NETWORKS
+# ==========================================
+
+networks:
+  devradar-network:
+    driver: bridge
+    name: devradar-network
+
+# ==========================================
+# VOLUMES
+# ==========================================
+
+volumes:
+  postgres_data:
+    name: devradar-postgres-data
+  redis_data:
+    name: devradar-redis-data

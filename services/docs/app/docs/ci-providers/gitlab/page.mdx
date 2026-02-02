@@ -1,0 +1,158 @@
+# GitLab Webhook Configuration
+
+Learn how to configure GitLab webhooks to send CI/CD events to DevRadar.
+
+## Prerequisites
+
+- DevRadar Event Service running and accessible
+- Maintainer access to your GitLab project
+- GitLab webhook token (configured in `.env`)
+
+## Step 1: Navigate to Webhook Settings
+
+1. Go to your GitLab project
+2. Click **Settings** → **Webhooks**
+
+## Step 2: Configure the Webhook
+
+### URL
+
+Enter your DevRadar Event Service URL:
+
+```
+https://your-devradar-domain.com/webhooks/gitlab
+```
+
+For local development:
+
+```
+http://localhost:3000/webhooks/gitlab
+```
+
+### Secret Token
+
+Enter the webhook token from your `.env` file:
+
+```bash
+GITLAB_WEBHOOK_TOKEN=your_token_here
+```
+
+## Step 3: Select Trigger Events
+
+Check the following events:
+
+- ✅ **Push events** - Code commits
+- ✅ **Pipeline events** - Pipeline status
+- ✅ **Job events** - Individual job status
+- ✅ **Merge request events** - MR activity
+
+## Step 4: SSL Verification
+
+If using HTTPS (production):
+- Keep **"Enable SSL verification"** checked
+
+For local development (HTTP):
+- Uncheck **"Enable SSL verification"**
+
+## Step 5: Add Webhook
+
+Click **"Add webhook"**
+
+## Verification
+
+After creating the webhook:
+
+1. Click **"Test"** → **"Push events"**
+2. Check the response (should be 200 OK)
+3. Verify in DevRadar logs
+
+## Testing
+
+Push a commit or trigger a pipeline:
+
+```bash
+git commit --allow-empty -m "Test DevRadar webhook"
+git push
+```
+
+Check:
+- Event appears in Recent Deliveries
+- Build shows in DevRadar dashboard
+- Real-time update via WebSocket
+
+## Troubleshooting
+
+### Webhook failing (HTTP 500)
+
+- Check Event Service logs
+- Verify service is running
+- Test URL manually with curl
+
+### "Hook executed successfully but returned HTTP 401"
+
+- Verify webhook token matches `.env`
+- Check token header validation
+
+### Events not showing in dashboard
+
+- Ensure Audit Service is running
+- Check Redis connection
+- Verify database connection
+
+## Event Examples
+
+### Push Event
+
+```json
+{
+  "provider": "gitlab",
+  "eventType": "push",
+  "repository": {
+    "id": 456,
+    "name": "my-project",
+    "fullName": "group/my-project"
+  },
+  "commit": {
+    "sha": "def456...",
+    "message": "Add feature",
+    "author": "jane@example.com"
+  }
+}
+```
+
+### Pipeline Event
+
+```json
+{
+  "provider": "gitlab",
+  "eventType": "build",
+  "build": {
+    "id": 123,
+    "status": "running",
+    "conclusion": null
+  }
+}
+```
+
+## Advanced Configuration
+
+### Branch Filtering
+
+Only trigger on specific branches:
+
+1. Enable **"Push events"**
+2. Enter branch pattern: `main` or `release/*`
+
+### Tag Events
+
+Enable **"Tag push events"** to monitor releases
+
+## Next Steps
+
+- [Configure GitHub webhooks](/docs/ci-providers/github)
+- [Explore the REST API](/docs/api/rest)
+- [Learn about WebSocket events](/docs/api/websocket)
+
+export default function Page({ children }) {
+  return <div className="prose">{children}</div>
+}

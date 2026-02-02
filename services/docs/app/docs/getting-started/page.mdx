@@ -1,0 +1,82 @@
+# Getting Started with DevRadar
+
+Welcome to DevRadar, a production-quality Real-Time CI/CD Monitoring Suite!
+
+## What is DevRadar?
+
+DevRadar is a microservices-based platform for monitoring CI/CD pipelines in real-time. It provides:
+
+- **Real-time event streaming** from GitHub & GitLab
+- **Build wall dashboard** with live updates
+- **Flaky test detection** using statistical analysis
+- **Security vulnerability scanning** (Bandit, Safety, Flake8)
+- **Reliability scoring** for repositories
+
+## Architecture
+
+DevRadar consists of four main services:
+
+1. **Event Service** (Node.js) - Webhook ingestion and WebSocket streaming
+2. **Audit Service** (Django) - Build analysis and data persistence
+3. **Dashboard** (React) - Real-time monitoring UI
+4. **Documentation** (Next.js) - This site!
+
+## Quick Start
+
+### Prerequisites
+
+- Docker & Docker Compose
+- Node.js 18+ (for local development)
+- Python 3.11+ (for local development)
+- PostgreSQL 15+
+- Redis 7+
+
+### Installation
+
+1. Clone the repository:
+
+```bash
+git clone https://github.com/yourusername/devradar.git
+cd devradar
+```
+
+2. Copy environment file:
+
+```bash
+cp .env.example .env
+```
+
+3. Edit `.env` and configure:
+   - Database credentials
+   - Redis URL
+   - Webhook secrets (GitHub & GitLab)
+   - API tokens
+
+4. Start all services:
+
+```bash
+docker-compose up -d
+```
+
+5. Access the services:
+   - Dashboard: http://localhost:3002
+   - Documentation: http://localhost:3001
+   - Event Service: http://localhost:3000
+   - Audit API: http://localhost:8000
+
+## Next Steps
+
+- [Configure GitHub webhooks](/docs/ci-providers/github)
+- [Configure GitLab webhooks](/docs/ci-providers/gitlab)
+- [Explore the REST API](/docs/api/rest)
+- [Learn about WebSocket events](/docs/api/websocket)
+
+## Need Help?
+
+- Check the [GitHub repository](https://github.com/yourusername/devradar)
+- Read the full [README](https://github.com/yourusername/devradar/blob/main/README.md)
+- Open an [issue](https://github.com/yourusername/devradar/issues)
+
+export default function Page({ children }) {
+  return <div className="prose">{children}</div>
+}

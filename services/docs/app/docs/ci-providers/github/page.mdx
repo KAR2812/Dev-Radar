@@ -1,0 +1,151 @@
+# GitHub Webhook Configuration
+
+Learn how to configure GitHub webhooks to send CI/CD events to DevRadar.
+
+## Prerequisites
+
+- DevRadar Event Service running and accessible
+- Admin access to your GitHub repository
+- GitHub webhook secret (configured in `.env`)
+
+## Step 1: Navigate to Webhook Settings
+
+1. Go to your GitHub repository
+2. Click **Settings** → **Webhooks** → **Add webhook**
+
+## Step 2: Configure the Webhook
+
+### Payload URL
+
+Enter your DevRadar Event Service URL:
+
+```
+https://your-devradar-domain.com/webhooks/github
+```
+
+For local development:
+
+```
+http://localhost:3000/webhooks/github
+```
+
+> **Note**: For local development, you'll need to expose your local server using ngrok or similar tool.
+
+### Content Type
+
+Select `application/json`
+
+### Secret
+
+Enter the webhook secret from your `.env` file:
+
+```bash
+GITHUB_WEBHOOK_SECRET=your_secret_here
+```
+
+## Step 3: Select Events
+
+Choose which events to send. DevRadar supports:
+
+- ✅ **Pushes** - Code commits
+- ✅ **Workflow runs** - GitHub Actions workflows
+- ✅ **Workflow jobs** - Individual job status
+- ✅ **Check runs** - Check suite events
+
+You can select **"Let me select individual events"** and check:
+- Pushes
+- Workflow runs
+- Check runs
+
+Or select **"Send me everything"** (DevRadar will filter relevant events)
+
+## Step 4: Activate the Webhook
+
+1. Ensure **"Active"** is checked
+2. Click **"Add webhook"**
+
+## Verification
+
+After creating the webhook:
+
+1. GitHub will send a `ping` event
+2. Check the "Recent Deliveries" tab
+3. Verify the ping succeeded (green checkmark)
+
+## Testing
+
+Push a commit or trigger a workflow:
+
+```bash
+git commit --allow-empty -m "Test DevRadar webhook"
+git push
+```
+
+You should see:
+- Event received in DevRadar logs
+- Build appears in the dashboard
+- Real-time update via WebSocket
+
+## Troubleshooting
+
+### Webhook failing with 4xx error
+
+- Verify the URL is correct
+- Check firewall rules
+- Ensure Event Service is running
+
+### Webhook failing with 401/403
+
+- Verify the webhook secret matches `.env`
+- Check HMAC signature validation
+
+### Events not appearing in dashboard
+
+- Check Event Service logs
+- Verify Audit Service is running
+- Check database connection
+
+## Event Examples
+
+### Push Event
+
+```json
+{
+  "provider": "github",
+  "eventType": "push",
+  "repository": {
+    "id": 123456,
+    "name": "my-repo",
+    "fullName": "owner/my-repo"
+  },
+  "commit": {
+    "sha": "abc123...",
+    "message": "Fix bug",
+    "author": "john@example.com"
+  }
+}
+```
+
+### Workflow Run Event
+
+```json
+{
+  "provider": "github",
+  "eventType": "build",
+  "build": {
+    "id": 789,
+    "status": "completed",
+    "conclusion": "success"
+  }
+}
+```
+
+## Next Steps
+
+- [Configure GitLab webhooks](/docs/ci-providers/gitlab)
+- [Explore the REST API](/docs/api/rest)
+- [Learn about WebSocket events](/docs/api/websocket)
+
+export default function Page({ children }) {
+  return <div className="prose">{children}</div>
+}
