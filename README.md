@@ -1,442 +1,290 @@
-# DevRadar - Real-Time CI/CD Monitoring Suite
+# DevRadar - CI/CD Monitoring Platform
 
-<div align="center">
+A real-time monitoring system for continuous integration and deployment pipelines. Aggregates build data from GitHub Actions and GitLab CI, detects flaky tests, and provides live status updates through a centralized dashboard.
 
-![DevRadar Logo](https://img.shields.io/badge/DevRadar-CI%2FCD%20Monitoring-blue?style=for-the-badge)
+## What It Does
 
-**Production-Quality Real-Time CI/CD Observability Platform**
+DevRadar listens to webhook events from your CI/CD providers and processes them in real-time. When a build runs, test fails, or deployment completes, you see it immediately on the build wall dashboard. The system also analyzes historical data to identify unreliable tests and scan builds for security issues.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js](https://img.shields.io/badge/Node.js-18+-green.svg)](https://nodejs.org/)
-[![Django](https://img.shields.io/badge/Django-4.2+-darkgreen.svg)](https://www.djangoproject.com/)
-[![React](https://img.shields.io/badge/React-18+-blue.svg)](https://reactjs.org/)
+This is useful for teams that want a single view across multiple repositories and CI providers, especially when builds are distributed across different platforms.
 
-*Think Datadog + GitHub Actions + Buildkite Wall*
+## System Architecture
 
-</div>
+The platform consists of four independent services:
 
----
+**Event Service (Node.js)** - Receives webhooks from GitHub and GitLab, normalizes the data format, and streams events to connected clients via WebSocket. Uses Redis for pub/sub messaging.
 
-## 🎯 Overview
+**Audit Service (Django)** - Stores build history in PostgreSQL and runs analysis jobs. Implements the flaky test detection algorithm and security scanning using Bandit and Safety. Provides REST API for historical queries.
 
-**DevRadar** is a real-time CI/CD observability platform that:
+**Dashboard (React)** - Real-time build wall interface. Connects to the event service via WebSocket for live updates and queries the audit service for historical data and analytics.
 
-- 📡 Listens to CI/CD events from **GitHub** & **GitLab**
-- 🔴 Streams build & deployment progress **live**
-- 🔍 Detects **flaky tests** automatically
-- 🛡️ Audits builds for **security vulnerabilities**
-- 📊 Displays a real-time **"Build Wall"** dashboard
-- 📚 Hosts extensible **documentation** and **plugins**
+**Documentation Site (Next.js)** - Setup guides, API reference, and integration instructions. Can be deployed separately or alongside the monitoring services.
 
----
+Supporting infrastructure includes PostgreSQL for persistence, Redis for event streaming and job queuing, and Celery for background task processing.
 
-## 🏗️ Architecture
+## Getting Started
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     CI/CD Providers                          │
-│              GitHub Actions  │  GitLab CI                    │
-└──────────────────┬───────────────────────────────────────────┘
-                   │ Webhooks
-         ┌─────────▼──────────┐
-         │  Node.js Service   │ ◄─── Event Ingestion
-         │  (event-service)   │      WebSocket Streaming
-         └─────────┬──────────┘
-                   │
-         ┌─────────▼──────────┐
-         │      Redis         │ ◄─── Event Buffering
-         └─────────┬──────────┘
-                   │
-         ┌─────────▼──────────┐
-         │  Django Service    │ ◄─── Intelligence Engine
-         │  (audit-service)   │      Flaky Test Detection
-         │                    │      Security Scanning
-         └─────────┬──────────┘
-                   │
-         ┌─────────▼──────────┐
-         │    PostgreSQL      │ ◄─── Data Persistence
-         └────────────────────┘
-                   
-         Real-time  │  REST API
-                   │
-         ┌─────────▼──────────┐
-         │   React Dashboard  │ ◄─── Build Wall UI
-         │   (dashboard)      │
-         └────────────────────┘
-                   
-         ┌────────────────────┐
-         │   Next.js Docs     │ ◄─── Documentation
-         │   (docs)           │
-         └────────────────────┘
-```
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- **Docker** & **Docker Compose** (recommended)
-- **Node.js** 18+ (if running locally)
-- **Python** 3.11+ (if running locally)
-- **PostgreSQL** 14+ (if running locally)
-- **Redis** 7+ (if running locally)
-
-### Installation
-
-#### Option 1: Docker Compose (Recommended)
+The quickest way to run everything locally is with Docker Compose:
 
 ```bash
-# Clone the repository
 git clone <repository-url>
 cd Dev-Radar
 
-# Copy environment variables
+# Set up environment configuration
 cp .env.example .env
 
-# Edit .env and add your webhook secrets
-# GITHUB_WEBHOOK_SECRET=your_github_secret
-# GITLAB_WEBHOOK_SECRET=your_gitlab_secret
+# Add your webhook secrets to .env
+# GITHUB_WEBHOOK_SECRET=your_secret_here
+# GITLAB_WEBHOOK_SECRET=your_secret_here
 
 # Start all services
 docker-compose up -d
 
-# View logs
-docker-compose logs -f
+# Check that everything is running
+docker-compose ps
 ```
 
-**Services will be available at:**
-- 🖥️ **Dashboard**: http://localhost:3002
-- 📚 **Documentation**: http://localhost:3001
-- 🔌 **Event Service API**: http://localhost:3000
-- 🔧 **Audit Service API**: http://localhost:8000
+Once started, you can access:
+- Dashboard at http://localhost:3002
+- Documentation at http://localhost:3001
+- Event service API at http://localhost:3000
+- Audit service API at http://localhost:8000
 
-#### Option 2: Local Development
+For manual setup without Docker, see the README files in each service directory.
 
-See individual service READMEs for detailed setup:
-- [Event Service Setup](services/event-service/README.md)
-- [Audit Service Setup](services/audit-service/README.md)
-- [Dashboard Setup](services/dashboard/README.md)
-- [Documentation Setup](services/docs/README.md)
+## Configuring Webhooks
 
----
+### GitHub Setup
 
-## 📦 Services
+1. Navigate to your repository settings
+2. Go to Webhooks and click "Add webhook"
+3. Set the payload URL to `https://your-domain.com/webhooks/github`
+4. Choose `application/json` as the content type
+5. Enter your webhook secret (matches `GITHUB_WEBHOOK_SECRET` in `.env`)
+6. Select individual events: Pushes, Workflow runs, Check runs
+7. Save the webhook
 
-### 1. Event Service (Node.js)
-**Purpose**: Webhook ingestion and real-time streaming
+### GitLab Setup
 
-- Express REST API
-- WebSocket server (Socket.IO)
-- Redis pub/sub
-- GitHub & GitLab webhook handlers
-- Event normalization
+1. Open your project settings
+2. Navigate to Webhooks
+3. Enter URL: `https://your-domain.com/webhooks/gitlab`
+4. Add your secret token (matches `GITLAB_WEBHOOK_SECRET` in `.env`)
+5. Enable triggers: Push events, Pipeline events, Job events
+6. Add webhook
 
-**Tech**: Node.js, Express, Socket.IO, Redis
+The event service will start receiving and processing events immediately after webhook configuration.
 
-### 2. Audit Service (Django)
-**Purpose**: Build intelligence and analysis
+## Service Breakdown
 
-- REST API for builds, jobs, tests
-- Flaky test detection algorithm
-- Security vulnerability scanning
-- Build reliability scoring
-- Background job processing
+### Event Service
 
-**Tech**: Django, PostgreSQL, Celery, Bandit, Safety
+Handles all incoming CI/CD events and distributes them to interested parties. Built with Express and Socket.IO.
 
-### 3. Dashboard (React)
-**Purpose**: Real-time monitoring UI
+Key responsibilities:
+- Verify webhook signatures to ensure requests are legitimate
+- Normalize event data from different providers into a common format
+- Publish events to Redis for other services to consume
+- Stream events to dashboard clients over WebSocket
+- Forward processed events to the audit service for storage
 
-- Live build wall
-- WebSocket real-time updates
-- Multi-cloud indicators
-- Drill-down navigation
-- Flaky test & security alerts
+### Audit Service
 
-**Tech**: React, TypeScript, Tailwind CSS, Socket.IO
+Provides the intelligence layer on top of raw event data. Built with Django and PostgreSQL.
 
-### 4. Documentation (Next.js)
-**Purpose**: Platform documentation
+Key responsibilities:
+- Store complete build history with jobs and test results
+- Run flaky test detection on test execution patterns
+- Scan code and dependencies for security vulnerabilities
+- Calculate build reliability scores based on historical performance
+- Expose REST API for dashboard queries
 
-- Getting started guides
-- CI provider setup
-- API reference
-- Plugin SDK
-- SEO optimized
+The flaky test detection works by tracking individual test execution across builds. Tests that fail intermittently or pass after retry attempts get flagged with a confidence score. Higher scores indicate more consistent flaky behavior.
 
-**Tech**: Next.js, MDX, Tailwind CSS
+Security scanning uses static analysis tools to check Python code (Bandit) and dependencies (Safety) for known vulnerabilities. Results are categorized by severity and surfaced in the dashboard.
 
----
+### Dashboard
 
-## 🔐 Configuration
+Real-time build monitoring interface built with React and TypeScript.
 
-### Webhook Setup
+Features:
+- Live build wall showing all active and recent builds
+- Color-coded status indicators (queued, running, success, failed)
+- Multi-repository aggregation in a single view
+- Click-through to detailed build information
+- Flaky test and security alert badges
+- Cloud provider indicators for builds running on AWS/Azure
 
-#### GitHub
+The dashboard maintains a persistent WebSocket connection to the event service for instant updates without polling.
 
-1. Go to your repository → **Settings** → **Webhooks** → **Add webhook**
-2. **Payload URL**: `https://your-domain.com/webhooks/github`
-3. **Content type**: `application/json`
-4. **Secret**: Your `GITHUB_WEBHOOK_SECRET` from `.env`
-5. **Events**: Select:
-   - ✅ Pushes
-   - ✅ Workflow runs
-   - ✅ Check runs
-6. Click **Add webhook**
+### Documentation
 
-#### GitLab
+Static site built with Next.js that covers setup, integration, and API usage.
 
-1. Go to your project → **Settings** → **Webhooks**
-2. **URL**: `https://your-domain.com/webhooks/gitlab`
-3. **Secret Token**: Your `GITLAB_WEBHOOK_SECRET` from `.env`
-4. **Trigger**: Select:
-   - ✅ Push events
-   - ✅ Pipeline events
-   - ✅ Job events
-5. Click **Add webhook**
+Includes:
+- Quick start guides for different deployment scenarios
+- Detailed webhook configuration steps
+- REST API documentation
+- Plugin development SDK
+- Troubleshooting guides
 
-### Environment Variables
+## Environment Configuration
 
-Key variables in `.env`:
+The `.env` file controls behavior across all services. Key variables:
 
 ```bash
 # Event Service
 PORT=3000
 REDIS_URL=redis://redis:6379
-GITHUB_WEBHOOK_SECRET=<your-secret>
-GITLAB_WEBHOOK_SECRET=<your-secret>
+GITHUB_WEBHOOK_SECRET=generate_random_secret
+GITLAB_WEBHOOK_SECRET=generate_random_secret
 DJANGO_API_URL=http://audit-service:8000
 
 # Audit Service
-SECRET_KEY=<django-secret-key>
-DATABASE_URL=postgresql://devradar:devradar@postgres:5432/devradar
+SECRET_KEY=django_secret_key
+DATABASE_URL=postgresql://user:pass@postgres:5432/devradar
 CELERY_BROKER_URL=redis://redis:6379
+DEBUG=False
+
+# Dashboard
+VITE_EVENT_SERVICE_URL=http://localhost:3000
+VITE_AUDIT_SERVICE_URL=http://localhost:8000
 ```
 
----
+Generate webhook secrets using `openssl rand -hex 32` or similar. Never commit real secrets to version control.
 
-## 🧪 Testing
+## Running Tests
 
-### Run All Tests
+Each service has its own test suite:
 
 ```bash
-# Event Service
+# Event service tests
 cd services/event-service
 npm test
 
-# Audit Service
+# Audit service tests
 cd services/audit-service
 python manage.py test
 
-# Dashboard
+# Dashboard tests
 cd services/dashboard
 npm test
 ```
 
-### Manual Testing
+For integration testing, trigger a real build in a connected repository and verify it appears in the dashboard within a few seconds.
 
-1. **Trigger a test build** in your GitHub/GitLab repo
-2. **Check Event Service logs** for webhook receipt
-3. **Open Dashboard** at http://localhost:3002
-4. **Verify build appears** in real-time on the wall
+## Deployment Considerations
 
----
+For production use, you'll want to:
 
-## 📊 Features
+- Use managed PostgreSQL (AWS RDS, Azure Database, etc.) instead of the Docker container
+- Use managed Redis (AWS ElastiCache, Redis Cloud) for better reliability
+- Set up SSL termination at a load balancer or reverse proxy
+- Configure auto-scaling for the event and audit services
+- Enable Redis persistence to avoid data loss on restart
+- Set up log aggregation (CloudWatch, Stackdriver, ELK)
+- Configure monitoring and alerting (Prometheus, Grafana)
+- Use a CDN for the dashboard static assets
+- Enable rate limiting on webhook endpoints
+- Set up automated database backups
 
-### Real-Time Build Wall
-- Live updates via WebSocket
-- Color-coded status (queued, running, failed, success)
-- Multi-repo aggregation
-- Cloud provider badges (AWS, Azure)
+The services are stateless and can scale horizontally. For high volume (10k+ builds/day), consider using Kafka instead of Redis for event streaming and implementing database sharding.
 
-### Flaky Test Detection
-
-The system automatically identifies flaky tests using:
-- Historical test execution data
-- Statistical failure pattern analysis
-- Intermittent failure detection
-- Confidence scoring
-
-**Algorithm**:
-1. Track test runs across builds
-2. Calculate failure rate
-3. Identify intermittent failures (passes after retries)
-4. Score based on frequency and consistency
-5. Flag tests with score > threshold
-
-### Security Scanning
-
-Automated vulnerability detection using:
-- **Bandit**: Python code security analysis
-- **Safety**: Dependency vulnerability checking
-- **Flake8**: Code quality & security linting
-
-Results displayed with severity levels (Critical, High, Medium, Low)
-
-### Build Reliability Scoring
-
-Each build gets a reliability score based on:
-- Success rate over time
-- Duration trends
-- Flaky test count
-- Security vulnerability count
-
----
-
-## 🔧 Development
-
-### Project Structure
+## Project Structure
 
 ```
 Dev-Radar/
 ├── services/
-│   ├── event-service/     # Node.js webhook & streaming
-│   ├── audit-service/     # Django intelligence engine
-│   ├── dashboard/         # React UI
-│   └── docs/              # Next.js documentation
-├── docker-compose.yml     # Local development
-├── docker-compose.prod.yml # Production config
-├── .env.example
-└── README.md
+│   ├── event-service/          # Node.js webhook handler
+│   │   ├── src/adapters/       # CI provider adapters
+│   │   ├── src/webhooks/       # Webhook handlers
+│   │   └── src/websocket/      # Socket.IO server
+│   │
+│   ├── audit-service/          # Django analytics engine
+│   │   ├── apps/builds/        # Build data models
+│   │   ├── apps/analysis/      # Flaky test detection
+│   │   └── apps/security/      # Vulnerability scanning
+│   │
+│   ├── dashboard/              # React UI
+│   │   ├── src/components/     # UI components
+│   │   └── src/hooks/          # WebSocket hooks
+│   │
+│   └── docs/                   # Next.js documentation
+│       └── src/app/            # MDX documentation pages
+│
+├── docker-compose.yml
+└── .env.example
 ```
 
-### Adding New CI Providers
+## Extending to New CI Providers
 
-1. Create adapter in `event-service/src/adapters/`
-2. Add webhook handler in `event-service/src/webhooks/`
-3. Update normalization logic
-4. Add provider documentation
+To add support for additional CI platforms (CircleCI, Jenkins, etc.):
 
----
+1. Create a new adapter in `event-service/src/adapters/` that implements the provider interface
+2. Add webhook verification logic for the provider's signature scheme
+3. Map the provider's event format to the normalized event schema
+4. Add routing in `event-service/src/webhooks/` for the new webhook endpoint
+5. Update documentation with setup instructions
 
-## 🚢 Deployment
+The normalized event format ensures the rest of the system doesn't need changes when adding providers.
 
-### Supported Platforms
+## Performance Characteristics
 
-- ✅ **AWS** (ECS, RDS, ElastiCache)
-- ✅ **Azure** (Container Instances, PostgreSQL, Redis)
-- ✅ **Render**
-- ✅ **Railway**
-- ✅ **Self-hosted** (Docker Swarm, Kubernetes)
+Current system can handle:
+- Up to 1,000 builds per day on a single instance
+- 1,000-10,000 builds per day with 3-5 horizontally scaled instances
+- 10,000+ builds per day requires Kubernetes and database optimization
 
-### Production Checklist
+WebSocket connections are lightweight - the event service can handle thousands of concurrent dashboard connections on modest hardware.
 
-- [ ] Set `DEBUG=False` in Django
-- [ ] Use production database (PostgreSQL)
-- [ ] Configure Redis persistence
-- [ ] Set up SSL/TLS certificates
-- [ ] Configure CDN for static assets
-- [ ] Set up monitoring (Prometheus, Grafana)
-- [ ] Configure log aggregation
-- [ ] Set up automated backups
-- [ ] Configure auto-scaling
-- [ ] Enable rate limiting
+Database queries are optimized with indexes on frequently queried fields (build status, repository ID, timestamps). For very large installations, consider read replicas for the audit service.
 
-### Kubernetes Deployment
+## Security Features
 
-See [deployment/kubernetes/README.md](deployment/kubernetes/README.md) for Helm charts and manifests.
+- HMAC signature verification on all webhooks prevents spoofed events
+- API authentication using tokens for service-to-service communication
+- Role-based access control for dashboard users (admin vs viewer)
+- Rate limiting on webhook endpoints prevents abuse
+- SQL injection protection via Django ORM
+- XSS protection in React components
+- Secrets stored in environment variables, never in code
+- HTTPS-only mode in production
 
----
+## Known Limitations
 
-## 📈 Scalability
+- GitHub and GitLab only (no CircleCI, Jenkins, etc. yet)
+- Python-only security scanning (Bandit, Safety don't support other languages)
+- Single database instance (no built-in sharding)
+- WebSocket only (no SSE or long-polling fallback)
+- Limited build artifact storage
 
-### Current Capacity
-- **0-1,000 builds/day**: Single instance sufficient
-- **1,000-10,000 builds/day**: Horizontal scaling (3+ instances)
-- **10,000+ builds/day**: Kubernetes, database sharding, Kafka
+These are on the roadmap for future releases.
 
-### Scaling Components
+## Technology Stack
 
-| Component | Strategy |
-|-----------|----------|
-| Event Service | Horizontal (stateless) |
-| Audit Service | Horizontal (stateless) |
-| Dashboard | CDN + horizontal |
-| Redis | Cluster mode |
-| PostgreSQL | Primary + replicas |
-| Celery | Worker pool scaling |
+- **Event Service**: Node.js 18, Express, Socket.IO, Redis
+- **Audit Service**: Python 3.11, Django 4.2, PostgreSQL 14, Celery
+- **Dashboard**: React 18, TypeScript, Tailwind CSS, Vite
+- **Documentation**: Next.js 14, MDX
+- **Infrastructure**: Docker, Docker Compose, Nginx
 
----
+## Troubleshooting
 
-## 🛡️ Security
+**Webhooks not arriving**: Check that your webhook URL is publicly accessible and that the secret matches between the CI provider and your `.env` file. Look at the event service logs for signature verification failures.
 
-- ✅ HMAC webhook verification
-- ✅ Token-based API authentication
-- ✅ Role-based access control (Admin/Viewer)
-- ✅ Rate limiting
-- ✅ SQL injection prevention
-- ✅ XSS protection
-- ✅ Secrets in environment variables
-- ✅ HTTPS enforcement
+**Dashboard shows no builds**: Verify the WebSocket connection is established (check browser console). Make sure the event service URL is correct in the dashboard environment config.
 
----
+**Database connection errors**: Ensure PostgreSQL is running and the `DATABASE_URL` is correct. Run migrations with `docker-compose exec audit-service python manage.py migrate`.
 
-## 🗺️ Roadmap
+**Redis connection failures**: Test Redis with `docker-compose exec redis redis-cli ping`. Should return "PONG". Check that `REDIS_URL` matches in all service configs.
 
-### Phase 1 (Current) ✅
-- Core event ingestion
-- Real-time dashboard
-- Flaky test detection
-- Security scanning
-- Multi-provider support
+## License
 
-### Phase 2 (Next 3-6 months)
-- [ ] Kubernetes deployment
-- [ ] OpenTelemetry integration
-- [ ] Prometheus metrics
-- [ ] More CI providers (CircleCI, Jenkins)
-- [ ] Slack/Discord notifications
-- [ ] Custom alerting rules
+MIT License - see LICENSE file for details.
 
-### Phase 3 (6-12 months)
-- [ ] ML-powered build time prediction
-- [ ] Auto-remediation suggestions
-- [ ] Cost analytics
-- [ ] Compliance reporting
-- [ ] SSO integration
+## Additional Resources
 
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please read our [Contributing Guidelines](CONTRIBUTING.md).
-
-### Development Workflow
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🙏 Acknowledgments
-
-- Inspired by Datadog, Buildkite, and GitHub Actions
-- Built with industry best practices
-- Interview-ready, production-quality code
-
----
-
-## 📞 Support
-
-- **Documentation**: http://localhost:3001 (when running)
-- **Issues**: [GitHub Issues](https://github.com/your-repo/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/your-repo/discussions)
-
----
-
-<div align="center">
-
-**Built with ❤️ by Senior Platform Engineers**
-
-</div>
+- [Event Service Documentation](services/event-service/README.md)
+- [Audit Service Documentation](services/audit-service/README.md)
+- [Dashboard Documentation](services/dashboard/README.md)
+- [API Reference](services/docs/README.md)
